@@ -1,0 +1,115 @@
+
+<style>
+  .funnel-wrap { padding: 1.5rem 0; font-family: var(--font-sans); }
+  .stage { display: flex; align-items: center; gap: 16px; margin-bottom: 6px; }
+  .bar-col { flex: 1; }
+  .bar-track { height: 44px; border-radius: 6px; background: var(--color-background-secondary); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding: 0 14px; transition: width 1s cubic-bezier(.16,1,.3,1); }
+  .bar-label { font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .meta-col { width: 220px; display: flex; flex-direction: column; gap: 2px; }
+  .stage-name { font-size: 13px; font-weight: 500; color: var(--color-text-primary); }
+  .stage-val { font-size: 12px; color: var(--color-text-secondary); }
+  .drop-row { display: flex; align-items: center; gap: 16px; margin-bottom: 6px; padding-left: 0; }
+  .drop-line { flex: 1; display: flex; align-items: center; gap: 8px; padding-left: 14px; }
+  .drop-arrow { font-size: 11px; color: var(--color-text-tertiary); }
+  .drop-pct { font-size: 11px; color: var(--color-text-secondary); }
+  .drop-lost { font-size: 11px; color: var(--color-text-danger); }
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 1.5rem; padding-top: 1rem; border-top: 0.5px solid var(--color-border-tertiary); }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-secondary); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+  .rate-badge { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 500; }
+  h2.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+</style>
+
+<div class="funnel-wrap">
+  <h2 class="sr-only">TikTok ad performance funnel from impressions to conversions, showing drop-off at each stage</h2>
+  <div id="funnel"></div>
+  <div class="legend" id="legend"></div>
+</div>
+
+<script>
+const raw = {
+  impressions:  { label: 'Impressions',    value: 1_240_000, note: 'Total ad views served',           color: '#378ADD', textColor: '#042C53' },
+  reach:        { label: 'Unique reach',   value:   856_000, note: '69% of impressions — unique users', color: '#185FA5', textColor: '#E6F1FB' },
+  views:        { label: 'Video views',    value:   620_000, note: 'VTR: 50% — watched past 2s',       color: '#1D9E75', textColor: '#04342C' },
+  vcr:          { label: 'Completed views',value:   248_000, note: 'VCR: 40% — watched full video',    color: '#0F6E56', textColor: '#E1F5EE' },
+  clicks:       { label: 'Clicks',         value:    37_200, note: 'CTR: 3.0% of impressions',         color: '#BA7517', textColor: '#FFF8E8' },
+  landing:      { label: 'Landing visits', value:    33_480, note: '90% click-to-land rate',           color: '#854F0B', textColor: '#FAEEDA' },
+  conversions:  { label: 'Conversions',    value:     1_674, note: 'CVR: 5.0% of landing visits',      color: '#D85A30', textColor: '#FAECE7' },
+};
+
+const stages = Object.values(raw);
+const maxVal  = stages[0].value;
+
+function fmt(n) {
+  if (n >= 1_000_000) return (n/1_000_000).toFixed(2) + 'M';
+  if (n >= 1_000)     return (n/1_000).toFixed(1) + 'K';
+  return n.toLocaleString();
+}
+
+function dropLabel(prev, curr) {
+  const lost = prev.value - curr.value;
+  const pct  = ((lost / prev.value) * 100).toFixed(1);
+  return { lost, pct };
+}
+
+const container = document.getElementById('funnel');
+
+stages.forEach((stage, i) => {
+  const widthPct = (stage.value / maxVal * 100).toFixed(2);
+
+  const row = document.createElement('div');
+  row.className = 'stage';
+
+  const metaCol = document.createElement('div');
+  metaCol.className = 'meta-col';
+  metaCol.innerHTML = `<span class="stage-name">${stage.label}</span><span class="stage-val">${fmt(stage.value)} — ${stage.note}</span>`;
+
+  const barCol = document.createElement('div');
+  barCol.className = 'bar-col';
+  const track = document.createElement('div');
+  track.className = 'bar-track';
+  const fill = document.createElement('div');
+  fill.className = 'bar-fill';
+  fill.style.cssText = `width: 0%; background: ${stage.color};`;
+  fill.innerHTML = `<span class="bar-label" style="color:${stage.textColor}">${fmt(stage.value)}</span>`;
+  track.appendChild(fill);
+  barCol.appendChild(track);
+
+  row.appendChild(metaCol);
+  row.appendChild(barCol);
+  container.appendChild(row);
+
+  setTimeout(() => { fill.style.width = widthPct + '%'; }, 80 + i * 120);
+
+  if (i < stages.length - 1) {
+    const drop = dropLabel(stages[i], stages[i+1]);
+    const dropRow = document.createElement('div');
+    dropRow.className = 'drop-row';
+    dropRow.innerHTML = `
+      <div class="meta-col" style="text-align:right;padding-right:0;">
+        <span class="rate-badge" style="background:var(--color-background-danger);color:var(--color-text-danger);">
+          -${drop.pct}% drop
+        </span>
+      </div>
+      <div class="drop-line">
+        <span class="drop-arrow">↓</span>
+        <span class="drop-lost">-${fmt(drop.lost)} lost here</span>
+      </div>`;
+    container.appendChild(dropRow);
+  }
+});
+
+const legend = document.getElementById('legend');
+[
+  { color: '#378ADD', label: 'Awareness (impressions → reach → views)' },
+  { color: '#0F6E56', label: 'Engagement (completed views)' },
+  { color: '#BA7517', label: 'Intent (clicks → landing)' },
+  { color: '#D85A30', label: 'Conversion (final action)' },
+].forEach(item => {
+  const el = document.createElement('div');
+  el.className = 'legend-item';
+  el.innerHTML = `<span class="legend-dot" style="background:${item.color}"></span>${item.label}`;
+  legend.appendChild(el);
+});
+</script>
